@@ -1,425 +1,378 @@
+import { FarmvilleBackground } from "@/components/FarmvilleBackground";
 import { useAppContext } from "@/context/AppContext";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
+import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-  Alert,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Modal,
+    Platform,
+    ScrollView,
+    Image,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const AVATARS = [
-  "https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=200",
-  "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200",
-  "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200",
-];
+// ============================================================================
+// [2] ProfileContent Component
+// ============================================================================
+// Contains the main logic and UI for the profile and settings screen.
+// Adapts its layout slightly depending on the platform passed as a prop.
+function ProfileContent({ platform }: { platform: "web" | "native" }) {
+  // --- State Management ---
+  const { isDarkMode, toggleTheme, logout, showAlert } = useAppContext();
+  const [role, setRole] = useState<"Admin" | "Staff">("Admin");
+  const [userName, setUserName] = useState("User");
+  const [reportModalVisible, setReportModalVisible] = useState(false);
+  const [activeReport, setActiveReport] = useState("");
+  const router = useRouter();
+  const pathname = usePathname();
 
-type MembershipPlan = "Free" | "Standard" | "Premium";
-
-interface ProfileUser {
-  plan: MembershipPlan;
-  renewsOn: string;
-}
-
-interface ProfileStats {
-  myListCount: number;
-  downloadsCount: number;
-  watchHours: number;
-}
-
-const DUMMY_USER: ProfileUser = {
-  plan: "Premium",
-  renewsOn: "May 15, 2026",
-};
-
-const DUMMY_STATS: ProfileStats = {
-  myListCount: 24,
-  downloadsCount: 5,
-  watchHours: 142,
-};
-
-export default function ProfileScreen() {
-  const { isDarkMode, toggleTheme, logout } = useAppContext();
-  const themeStyles = isDarkMode ? darkStyles : lightStyles;
-
-  const [name, setName] = useState("Student Name");
-  const [email, setEmail] = useState("student@example.com");
-  const [avatarIndex, setAvatarIndex] = useState(0);
-  const [wifiOnly, setWifiOnly] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [autoplayEnabled, setAutoplayEnabled] = useState(true);
-
-  const [langModalVisible, setLangModalVisible] = useState(false);
-  const [language, setLanguage] = useState("English");
-
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editName, setEditName] = useState(name);
-  const [editEmail, setEditEmail] = useState(email);
-
+  // --- Effects ---
+  // Load authenticated user role from AsyncStorage
   useEffect(() => {
-    AsyncStorage.getItem("settings_wifi").then((v) =>
-      setWifiOnly(v === "true"),
-    );
-    AsyncStorage.getItem("settings_lang").then((v) => {
-      if (v) setLanguage(v);
-    });
-  }, []);
+    if (pathname === "/profile") {
+      AsyncStorage.getItem("userRole").then((storedRole) => {
+        if (storedRole) {
+          setRole(storedRole as "Admin" | "Staff");
+        }
+      });
+      AsyncStorage.getItem("userName").then((storedName) => {
+        if (storedName) {
+          setUserName(storedName);
+        }
+      });
+    }
+  }, [pathname]);
 
-  const toggleWifi = (val: boolean) => {
-    setWifiOnly(val);
-    AsyncStorage.setItem("settings_wifi", val.toString());
-  };
-
-  const changeLanguage = (lang: string) => {
-    setLanguage(lang);
-    AsyncStorage.setItem("settings_lang", lang);
-    setLangModalVisible(false);
-  };
-
-  const openEditModal = () => {
-    setEditName(name);
-    setEditEmail(email);
-    setEditModalVisible(true);
-  };
-
-  const saveProfile = () => {
-    setName(editName);
-    setEmail(editEmail);
-    setEditModalVisible(false);
-  };
-
+  // --- Handlers ---
   const handleLogout = () => {
-    Alert.alert("Log Out", "Are you sure you want to log out?", [
+    const performLogout = async () => {
+      await AsyncStorage.removeItem("userRole");
+      await AsyncStorage.removeItem("userName");
+      logout();
+      router.replace("/login");
+    };
+
+    // Centralized Custom Alert Validation Mechanism
+    showAlert("Log Out", "Are you sure you want to log out of GrainLink?", [
       { text: "Cancel", style: "cancel" },
-      { text: "Log Out", style: "destructive", onPress: logout },
+      { text: "Log Out", style: "destructive", onPress: performLogout },
     ]);
   };
 
+  const generateReport = (type: string) => {
+    setActiveReport(type);
+    setReportModalVisible(true);
+  };
+
+  // --- Theme Variables ---
+  const cardBg = isDarkMode ? "bg-[#1C1917]/95" : "bg-[#FDFBF7]/95";
+  const text = isDarkMode ? "text-stone-100" : "text-stone-800";
+  const secondaryIconColor = isDarkMode ? "#A8A29E" : "#78350F";
+  const borderStyle = isDarkMode
+    ? "border-stone-700/50"
+    : "border-emerald-200/60";
+
+  // --- Render ---
   return (
-    <SafeAreaView style={[styles.container, themeStyles.container]}>
-      <ScrollView>
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() =>
-              setAvatarIndex((prev) => (prev + 1) % AVATARS.length)
-            }
+    <SafeAreaView edges={["top"]} className="flex-1">
+      <FarmvilleBackground isDarkMode={isDarkMode} />
+
+      {/* --- Main Profile Content --- */}
+      <ScrollView
+        className={`p-4 flex-1 ${platform === "web" ? "pl-20" : ""}`}
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="items-center mt-6 mb-8">
+          <View className="w-28 h-28 bg-emerald-500 border-4 border-white/90 rounded-full items-center justify-center mb-4 shadow-2xl overflow-hidden">
+            <Image source={require("@/assets/images/farmer-icon.png")} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+          </View>
+          <Text
+            className="text-4xl font-black text-white tracking-tight text-center"
+            style={{
+              textShadowColor: "rgba(0,0,0,0.6)",
+              textShadowOffset: { width: 1, height: 2 },
+              textShadowRadius: 4,
+            }}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
-            <Image
-              source={{ uri: AVATARS[avatarIndex] }}
-              style={styles.avatar}
-            />
-            <View style={styles.editAvatarBadge}>
-              <Feather name="refresh-cw" size={14} color="#fff" />
-            </View>
-          </TouchableOpacity>
-          <Text style={[styles.name, themeStyles.text]}>{name}</Text>
-          <Text style={themeStyles.subtext}>{email}</Text>
-        </View>
-
-        {/* Membership Card */}
-        <View style={[styles.membershipCard, themeStyles.card]}>
-          <View>
-            <Text style={themeStyles.subtext}>Current Plan</Text>
-            <Text style={[styles.planName, themeStyles.text]}>
-              {DUMMY_USER.plan}
-            </Text>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <View style={styles.premiumBadge}>
-              <Text style={styles.premiumBadgeText}>PRO</Text>
-            </View>
-            <Text style={[themeStyles.subtext, { marginTop: 4, fontSize: 12 }]}>
-              Renews: {DUMMY_USER.renewsOn}
-            </Text>
-          </View>
-        </View>
-
-        {/* Stats Row */}
-        <View style={styles.statsRow}>
-          <View style={[styles.statBox, themeStyles.card]}>
-            <Text style={[styles.statNumber, themeStyles.text]}>
-              {DUMMY_STATS.myListCount}
-            </Text>
-            <Text style={[styles.statLabel, themeStyles.subtext]}>My List</Text>
-          </View>
-          <View style={[styles.statBox, themeStyles.card]}>
-            <Text style={[styles.statNumber, themeStyles.text]}>
-              {DUMMY_STATS.downloadsCount}
-            </Text>
-            <Text style={[styles.statLabel, themeStyles.subtext]}>Downloads</Text>
-          </View>
-          <View style={[styles.statBox, themeStyles.card]}>
-            <Text style={[styles.statNumber, themeStyles.text]}>
-              {DUMMY_STATS.watchHours}h
-            </Text>
-            <Text style={[styles.statLabel, themeStyles.subtext]}>Watched</Text>
-          </View>
-        </View>
-
-        {/* Settings List */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, themeStyles.text]}>
-            Account & Preferences
+            {userName}
           </Text>
-
-          <TouchableOpacity style={[styles.row, themeStyles.row]} onPress={openEditModal}>
-            <View style={styles.rowLeft}>
-              <Feather name="user" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Edit Profile</Text>
-            </View>
-            <Feather name="chevron-right" size={20} color={themeStyles.subtext.color} />
-          </TouchableOpacity>
-
-          <View style={[styles.row, themeStyles.row]}>
-            <View style={styles.rowLeft}>
-              <Feather name="moon" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Dark Mode</Text>
-            </View>
-            <Switch value={isDarkMode} onValueChange={toggleTheme} />
-          </View>
-
-          <View style={[styles.row, themeStyles.row]}>
-            <View style={styles.rowLeft}>
-              <Feather name="bell" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Notifications</Text>
-            </View>
-            <Switch value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
-          </View>
-
-          <View style={[styles.row, themeStyles.row]}>
-            <View style={styles.rowLeft}>
-              <Feather name="play-circle" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Autoplay Trailers</Text>
-            </View>
-            <Switch value={autoplayEnabled} onValueChange={setAutoplayEnabled} />
-          </View>
-
-          <View style={[styles.row, themeStyles.row]}>
-            <View style={styles.rowLeft}>
-              <Feather name="wifi" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Wi-Fi Only Downloads</Text>
-            </View>
-            <Switch value={wifiOnly} onValueChange={toggleWifi} />
-          </View>
-
-          <TouchableOpacity
-            style={[styles.row, themeStyles.row]}
-            onPress={() => setLangModalVisible(true)}
+          <View
+            className={`px-5 py-2 rounded-full mt-2 border-2 shadow-sm ${isDarkMode ? "bg-emerald-900/40 border-emerald-800" : "bg-emerald-100/60 border-emerald-200"}`}
           >
-            <View style={styles.rowLeft}>
-              <Feather name="globe" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Language</Text>
-            </View>
-            <View style={styles.rowRight}>
-              <Text style={themeStyles.subtext}>{language} </Text>
-              <Feather name="chevron-right" size={20} color="#999" />
-            </View>
-          </TouchableOpacity>
+            <Text
+              className={`text-sm uppercase tracking-widest font-black ${isDarkMode ? "text-emerald-400" : "text-emerald-700"}`}
+            >
+              {role === "Admin" ? "Mill Manager" : "Mill Operator"}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, themeStyles.text]}>About</Text>
-          <TouchableOpacity
-            style={[styles.row, themeStyles.row]}
-            onPress={() => Alert.alert("Privacy Policy", "This is a dummy privacy policy for the lab.")}
-          >
-            <View style={styles.rowLeft}>
-              <Feather name="shield" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Privacy Policy</Text>
-            </View>
-            <Feather name="chevron-right" size={20} color={themeStyles.subtext.color} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.row, themeStyles.row]}
-            onPress={() => Alert.alert("Help & Support", "This is dummy support content for the lab.")}
-          >
-            <View style={styles.rowLeft}>
-              <Feather name="help-circle" size={20} color={themeStyles.subtext.color} />
-              <Text style={[themeStyles.text, styles.rowText]}>Help & Support</Text>
-            </View>
-            <Feather name="chevron-right" size={20} color={themeStyles.subtext.color} />
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={styles.logoutText}>Log Out</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.versionText}>
-          App Version {Constants.expoConfig?.version || "1.0.0"}
+        <Text className={`text-xl font-extrabold mb-4 px-2 ${text}`}>
+          General Settings
         </Text>
+
+        <View className={`mb-6 rounded-[2rem] border border-l-8 ${isDarkMode ? "border-stone-700/50 border-l-sky-500 bg-stone-900/90" : "border-stone-200/60 border-l-sky-400 bg-white/95"} shadow-md backdrop-blur-md overflow-hidden`}>
+          <View className="flex-row items-center justify-between p-4">
+            <View className="flex-row items-center flex-1 pr-4">
+              <View className={`w-14 h-14 rounded-2xl items-center justify-center mr-4 shadow-sm ${isDarkMode ? "bg-sky-900/40" : "bg-sky-100"}`}>
+                <Feather name={isDarkMode ? "moon" : "sun"} size={24} color={isDarkMode ? "#38BDF8" : "#0284C7"} />
+              </View>
+              <View className="flex-1 px-2 overflow-hidden">
+                  <Text className={`font-black text-lg tracking-tight ${text}`} numberOfLines={1}>Dark Mode</Text>
+                  <Text className={`text-xs font-bold mt-0.5 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`} numberOfLines={1}>{isDarkMode ? "Night time" : "Daylight"}</Text>
+              </View>
+            </View>
+            <Switch
+              value={isDarkMode}
+              onValueChange={toggleTheme}
+              trackColor={{ true: "#10B981", false: "#D6D3D1" }}
+              thumbColor={"#ffffff"}
+            />
+          </View>
+        </View>
+
+        {role === "Admin" && (
+          <>
+            <Text className={`text-xl font-extrabold mb-4 px-2 mt-2 ${text}`}>
+              Rice Mill Administration
+            </Text>
+
+            <TouchableOpacity onPress={() => router.push("/manage-users")} activeOpacity={0.7} className={`mb-5 rounded-[2rem] border border-l-8 ${isDarkMode ? "border-stone-700/50 border-l-violet-500 bg-stone-900/90" : "border-stone-200/60 border-l-violet-500 bg-white/95"} shadow-md backdrop-blur-md overflow-hidden`}>
+               <View className="flex-row items-center justify-between p-4">
+                  <View className="flex-row items-center flex-1 pr-4">
+                     <View className={`w-14 h-14 rounded-2xl items-center justify-center mr-4 shadow-sm ${isDarkMode ? "bg-violet-900/40" : "bg-violet-100"}`}>
+                        <Feather name="users" size={24} color={isDarkMode ? "#A78BFA" : "#7C3AED"} />
+                     </View>
+                     <View className="flex-1 px-2 overflow-hidden">
+                         <Text className={`font-black text-lg tracking-tight ${text}`} numberOfLines={1}>Manage User Accounts</Text>
+                         <Text className={`text-xs font-bold mt-0.5 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`} numberOfLines={1}>Add, edit, or remove staff members</Text>
+                     </View>
+                  </View>
+                  <View className={`pl-4 border-l justify-center ${isDarkMode ? "border-stone-700/50" : "border-stone-200/60"}`}>
+                     <View className={`p-2 rounded-xl ${isDarkMode ? "bg-stone-800" : "bg-stone-100"}`}>
+                        <Feather name="chevron-right" size={20} color={isDarkMode ? "#A8A29E" : "#78716C"} />
+                     </View>
+                  </View>
+               </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => generateReport("Daily Yield Report")} activeOpacity={0.7} className={`mb-5 rounded-[2rem] border border-l-8 ${isDarkMode ? "border-stone-700/50 border-l-amber-500 bg-stone-900/90" : "border-stone-200/60 border-l-amber-500 bg-white/95"} shadow-md backdrop-blur-md overflow-hidden`}>
+               <View className="flex-row items-center justify-between p-4">
+                  <View className="flex-row items-center flex-1 pr-4">
+                     <View className={`w-14 h-14 rounded-2xl items-center justify-center mr-4 shadow-sm ${isDarkMode ? "bg-amber-900/40" : "bg-amber-100"}`}>
+                        <Feather name="sun" size={24} color={isDarkMode ? "#FBBF24" : "#D97706"} />
+                     </View>
+                     <View className="flex-1 px-2 overflow-hidden">
+                         <Text className={`font-black text-lg tracking-tight ${text}`} numberOfLines={1}>Daily Yield Report</Text>
+                         <Text className={`text-xs font-bold mt-0.5 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`} numberOfLines={1}>Review today's processing totals</Text>
+                     </View>
+                  </View>
+                  <View className={`pl-4 border-l justify-center ${isDarkMode ? "border-stone-700/50" : "border-stone-200/60"}`}>
+                     <View className={`p-2 rounded-xl ${isDarkMode ? "bg-stone-800" : "bg-stone-100"}`}>
+                        <Feather name="chevron-right" size={20} color={isDarkMode ? "#A8A29E" : "#78716C"} />
+                     </View>
+                  </View>
+               </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => generateReport("Weekly Harvest")} activeOpacity={0.7} className={`mb-5 rounded-[2rem] border border-l-8 ${isDarkMode ? "border-stone-700/50 border-l-orange-500 bg-stone-900/90" : "border-stone-200/60 border-l-orange-500 bg-white/95"} shadow-md backdrop-blur-md overflow-hidden`}>
+               <View className="flex-row items-center justify-between p-4">
+                  <View className="flex-row items-center flex-1 pr-4">
+                     <View className={`w-14 h-14 rounded-2xl items-center justify-center mr-4 shadow-sm ${isDarkMode ? "bg-orange-900/40" : "bg-orange-100"}`}>
+                        <Feather name="calendar" size={24} color={isDarkMode ? "#FB923C" : "#EA580C"} />
+                     </View>
+                     <View className="flex-1 px-2 overflow-hidden">
+                         <Text className={`font-black text-lg tracking-tight ${text}`} numberOfLines={1}>Weekly Harvest</Text>
+                         <Text className={`text-xs font-bold mt-0.5 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`} numberOfLines={1}>Weekly milling and yield summary</Text>
+                     </View>
+                  </View>
+                  <View className={`pl-4 border-l justify-center ${isDarkMode ? "border-stone-700/50" : "border-stone-200/60"}`}>
+                     <View className={`p-2 rounded-xl ${isDarkMode ? "bg-stone-800" : "bg-stone-100"}`}>
+                        <Feather name="chevron-right" size={20} color={isDarkMode ? "#A8A29E" : "#78716C"} />
+                     </View>
+                  </View>
+               </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => generateReport("Monthly Ledger")} activeOpacity={0.7} className={`mb-6 rounded-[2rem] border border-l-8 ${isDarkMode ? "border-stone-700/50 border-l-emerald-500 bg-stone-900/90" : "border-stone-200/60 border-l-emerald-500 bg-white/95"} shadow-md backdrop-blur-md overflow-hidden`}>
+               <View className="flex-row items-center justify-between p-4">
+                  <View className="flex-row items-center flex-1 pr-4">
+                     <View className={`w-14 h-14 rounded-2xl items-center justify-center mr-4 shadow-sm ${isDarkMode ? "bg-emerald-900/40" : "bg-emerald-100"}`}>
+                        <Feather name="book-open" size={24} color={isDarkMode ? "#34D399" : "#059669"} />
+                     </View>
+                     <View className="flex-1 px-2 overflow-hidden">
+                         <Text className={`font-black text-lg tracking-tight ${text}`} numberOfLines={1}>Monthly Ledger</Text>
+                         <Text className={`text-xs font-bold mt-0.5 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`} numberOfLines={1}>Full financial and inventory logs</Text>
+                     </View>
+                  </View>
+                  <View className={`pl-4 border-l justify-center ${isDarkMode ? "border-stone-700/50" : "border-stone-200/60"}`}>
+                     <View className={`p-2 rounded-xl ${isDarkMode ? "bg-stone-800" : "bg-stone-100"}`}>
+                        <Feather name="chevron-right" size={20} color={isDarkMode ? "#A8A29E" : "#78716C"} />
+                     </View>
+                  </View>
+               </View>
+            </TouchableOpacity>
+          </>
+        )}
+
+        <TouchableOpacity onPress={handleLogout} activeOpacity={0.7} className={`mb-10 rounded-[2rem] border border-l-8 ${isDarkMode ? "border-stone-700/50 border-l-red-500 bg-stone-900/90" : "border-stone-200/60 border-l-red-500 bg-white/95"} shadow-md backdrop-blur-md overflow-hidden`}>
+           <View className="flex-row items-center justify-between p-4">
+              <View className="flex-row items-center flex-1 pr-4">
+                 <View className={`w-14 h-14 rounded-2xl items-center justify-center mr-4 shadow-sm ${isDarkMode ? "bg-red-900/40" : "bg-red-100"}`}>
+                    <Feather name="log-out" size={24} color={isDarkMode ? "#F87171" : "#DC2626"} />
+                 </View>
+                 <View className="flex-1 px-2 overflow-hidden">
+                     <Text className={`font-black text-lg tracking-tight ${isDarkMode ? "text-red-400" : "text-red-600"}`}>Log Out</Text>
+                     <Text className={`text-xs font-bold mt-0.5 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`}>Securely end your session</Text>
+                 </View>
+              </View>
+           </View>
+        </TouchableOpacity>
       </ScrollView>
 
-      {/* Language Modal */}
-      <Modal visible={langModalVisible} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, themeStyles.modal]}>
-            <Text style={[styles.modalTitle, themeStyles.text]}>
-              Select Language
-            </Text>
-            {["English", "Spanish", "French", "Tagalog"].map((lang) => (
-              <TouchableOpacity
-                key={lang}
-                style={styles.langOpt}
-                onPress={() => changeLanguage(lang)}
-              >
-                <Text style={themeStyles.text}>{lang}</Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={styles.closeBtn}
-              onPress={() => setLangModalVisible(false)}
+      {/* --- Center Popup for Financial Report --- */}
+      {(platform === "web" || reportModalVisible) && (
+        <Modal
+          visible={reportModalVisible}
+          animationType="fade"
+          transparent={true}
+          onRequestClose={() => setReportModalVisible(false)}
+        >
+          <View
+            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)" }}
+            className="justify-center items-center p-4"
+          >
+            <View
+              className={`w-full max-w-md p-6 rounded-[2rem] shadow-2xl border-2 ${isDarkMode ? "border-stone-700/60 bg-[#1C1917]" : "border-emerald-200 bg-[#FDFBF7]"}`}
             >
-              <Text style={styles.closeBtnText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+              <View
+                className={`flex-row justify-between items-center mb-6 pb-4 border-b ${isDarkMode ? "border-stone-800" : "border-emerald-100"}`}
+              >
+                <Text
+                  className={`text-2xl font-extrabold ${text} flex-1 mr-4`}
+                  numberOfLines={1}
+                >
+                  {activeReport}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setReportModalVisible(false)}
+                  className={`p-2 rounded-full ${isDarkMode ? "bg-stone-800" : "bg-emerald-100"}`}
+                >
+                  <Feather name="x" size={24} color={text} />
+                </TouchableOpacity>
+              </View>
 
-      {/* Edit Profile Modal */}
-      <Modal visible={editModalVisible} transparent animationType="slide" onRequestClose={() => setEditModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, themeStyles.modal]}>
-            <Text style={[styles.modalTitle, themeStyles.text]}>Edit Profile</Text>
-            
-            <Text style={[styles.inputLabel, themeStyles.text]}>Name</Text>
-            <TextInput
-              style={[styles.input, themeStyles.input]}
-              value={editName}
-              onChangeText={setEditName}
-              placeholderTextColor={themeStyles.subtext.color}
-            />
-            
-            <Text style={[styles.inputLabel, themeStyles.text]}>Email</Text>
-            <TextInput
-              style={[styles.input, themeStyles.input]}
-              value={editEmail}
-              onChangeText={setEditEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              placeholderTextColor={themeStyles.subtext.color}
-            />
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View
+                  className={`p-6 rounded-[2rem] border-2 ${isDarkMode ? "border-stone-800 bg-stone-950/50" : "border-emerald-200/60 bg-emerald-50/50"} shadow-sm mb-6`}
+                >
+                  <Text
+                    className={`text-center text-sm font-extrabold uppercase mb-4 tracking-widest ${isDarkMode ? "text-emerald-500" : "text-emerald-700"}`}
+                  >
+                    GrainLink Farm Summary
+                  </Text>
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditModalVisible(false)}>
-                <Text style={[styles.cancelBtnText, themeStyles.text]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.saveBtn} onPress={saveProfile}>
-                <Text style={styles.saveBtnText}>Save Changes</Text>
-              </TouchableOpacity>
+                  <View
+                    className={`flex-row justify-between py-3 border-b ${isDarkMode ? "border-stone-800/80" : "border-emerald-200"}`}
+                  >
+                    <Text
+                      className={`font-semibold flex-1 ${isDarkMode ? "text-stone-400" : "text-stone-600"}`}
+                      numberOfLines={1}
+                    >
+                      Total Yield / Fees
+                    </Text>
+                    <Text className={`font-bold ${text}`}>₱245,000</Text>
+                  </View>
+                  <View
+                    className={`flex-row justify-between py-3 border-b ${isDarkMode ? "border-stone-800/80" : "border-emerald-200"}`}
+                  >
+                    <Text
+                      className={`font-semibold flex-1 ${isDarkMode ? "text-stone-400" : "text-stone-600"}`}
+                      numberOfLines={1}
+                    >
+                      Operational Costs
+                    </Text>
+                    <Text className={`font-bold text-red-500`}>-₱42,000</Text>
+                  </View>
+                  <View className="flex-row justify-between py-4 mt-2">
+                    <Text
+                      className={`text-lg font-extrabold flex-1 ${text}`}
+                      numberOfLines={1}
+                    >
+                      Net Profit
+                    </Text>
+                    <Text
+                      className={`text-xl font-black ${isDarkMode ? "text-emerald-400" : "text-emerald-600"}`}
+                    >
+                      ₱203,000
+                    </Text>
+                  </View>
+                </View>
+
+                <Text
+                  className={`text-sm mb-6 text-center font-medium px-2 ${isDarkMode ? "text-stone-400" : "text-stone-500"}`}
+                >
+                  This document is auto-generated by the GrainLink System and
+                  reflects records up to {new Date().toLocaleDateString()}.
+                </Text>
+
+                <View className="flex-row justify-center space-x-4">
+                  <TouchableOpacity
+                    className="flex-1 bg-emerald-600 p-4 rounded-2xl items-center flex-row justify-center mx-1 shadow-md"
+                    onPress={() => {
+                      setReportModalVisible(false);
+                      showAlert("Success", "Report downloaded successfully.");
+                    }}
+                  >
+                    <Feather name="download" size={20} color="#fff" />
+                    <Text
+                      className="text-white text-base font-bold ml-2"
+                      numberOfLines={1}
+                    >
+                      Download
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    className={`flex-1 p-4 rounded-2xl items-center flex-row justify-center mx-1 shadow-sm ${isDarkMode ? "bg-stone-800" : "bg-emerald-100"}`}
+                    onPress={() => {
+                      setReportModalVisible(false);
+                      showAlert("Success", "Report sent to printer queue.");
+                    }}
+                  >
+                    <Feather name="printer" size={20} color={text} />
+                    <Text
+                      className={`text-base font-bold ml-2 ${text}`}
+                      numberOfLines={1}
+                    >
+                      Print
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
             </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
 
-// Styles
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { alignItems: "center", padding: 24, paddingBottom: 16 },
-  avatar: { width: 100, height: 100, borderRadius: 50 },
-  editAvatarBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    backgroundColor: "#E50914",
-    padding: 8,
-    borderRadius: 20,
-  },
-  name: { fontSize: 24, fontWeight: "bold", marginTop: 16, marginBottom: 4 },
-  membershipCard: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginHorizontal: 16,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-  },
-  planName: { fontSize: 20, fontWeight: "bold", marginTop: 4 },
-  premiumBadge: { backgroundColor: "#E50914", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
-  premiumBadgeText: { color: "#fff", fontWeight: "bold", fontSize: 12 },
-  statsRow: { flexDirection: "row", marginHorizontal: 16, gap: 12 },
-  statBox: { flex: 1, padding: 16, borderRadius: 12, alignItems: "center" },
-  statNumber: { fontSize: 22, fontWeight: "bold", marginBottom: 4 },
-  statLabel: { fontSize: 12, fontWeight: "600" },
-  section: { marginTop: 24, paddingBottom: 8 },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginHorizontal: 16,
-    marginBottom: 8,
-  },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-  },
-  rowLeft: { flexDirection: "row", alignItems: "center" },
-  rowText: { marginLeft: 12, fontSize: 16 },
-  rowRight: { flexDirection: "row", alignItems: "center" },
-  logoutBtn: {
-    margin: 24,
-    padding: 16,
-    backgroundColor: "rgba(229,9,20,0.1)",
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  logoutText: { color: "#E50914", fontWeight: "bold", fontSize: 16 },
-  versionText: { textAlign: "center", color: "#999", marginBottom: 32 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalContent: { borderRadius: 16, padding: 24 },
-  modalTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 16 },
-  inputLabel: { fontSize: 14, fontWeight: "600", marginBottom: 8, marginTop: 12 },
-  input: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 16 },
-  modalActions: { flexDirection: "row", justifyContent: "flex-end", marginTop: 24, gap: 12 },
-  cancelBtn: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8 },
-  cancelBtnText: { fontSize: 16, fontWeight: "600" },
-  saveBtn: { backgroundColor: "#E50914", paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8 },
-  saveBtnText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-  langOpt: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
-  },
-  closeBtn: { marginTop: 24, alignItems: "center" },
-  closeBtnText: { color: "#E50914", fontWeight: "bold", fontSize: 16 },
-});
-
-const lightStyles = StyleSheet.create({
-  container: { backgroundColor: "#fff" },
-  text: { color: "#000" },
-  subtext: { color: "#666" },
-  row: { borderBottomColor: "#F3F4F6" },
-  card: { backgroundColor: "#F9FAFB" },
-  modal: { backgroundColor: "#fff" },
-  input: { borderColor: "#ccc", color: "#000" },
-});
-const darkStyles = StyleSheet.create({
-  container: { backgroundColor: "#000" },
-  text: { color: "#fff" },
-  subtext: { color: "#aaa" },
-  row: { borderBottomColor: "#1F2937" },
-  card: { backgroundColor: "#1A1A1A" },
-  modal: { backgroundColor: "#1A1A1A" },
-  input: { borderColor: "#333", color: "#fff" },
-});
+// ============================================================================
+// [3] Main Profile Screen Component
+// ============================================================================
+// Determines the platform and renders the ProfileContent appropriately.
+export default function ProfileScreen() {
+  if (Platform.OS === "web") {
+    return <ProfileContent platform="web" />;
+  } else if (Platform.OS === "android" || Platform.OS === "ios") {
+    return <ProfileContent platform="native" />;
+  }
+  return null;
+}

@@ -1,1 +1,1 @@
-# streaming-app
+# grainlink-app
